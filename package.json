@@ -1,0 +1,67 @@
+{
+  "name": "shijian",
+  "version": "1.2.1",
+  "private": true,
+  "description": "时简 · 待办、提醒、倒计时与专注",
+  "main": "electron/main.js",
+  "author": "时简",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "serve": "python -m http.server 8848 --bind 127.0.0.1",
+    "dist": "electron-builder --win",
+    "dist:zip": "electron-builder --win zip"
+  },
+  "build": {
+    "appId": "com.shijian.app",
+    "productName": "时简",
+    "copyright": "Copyright © 2026 时简",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "pet.html",
+      "styles.css",
+      "app.js",
+      "sw.js",
+      "manifest.webmanifest",
+      "icons/**/*",
+      "electron/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "时简",
+      "artifactName": "ShiJian-${version}-Setup.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "你的GitHub用户名",
+      "repo": "时简仓库名",
+      "private": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.3.3",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

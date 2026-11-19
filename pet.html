@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>时简小精灵</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: transparent;
+    overflow: hidden;
+    user-select: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  .stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 16px;
+  }
+
+  /* ---------- 气泡 ---------- */
+  .bubble {
+    position: absolute;
+    left: 50%;
+    bottom: 138px;
+    width: max-content;
+    max-width: 250px;
+    padding: 10px 12px 8px;
+    border: 1px solid #ececf1;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 10px 26px rgba(24, 30, 46, 0.14);
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.96);
+    transform-origin: 50% 100%;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+
+  .bubble.show {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+    pointer-events: auto;
+  }
+
+  .bubble::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    width: 11px;
+    height: 11px;
+    margin-left: -5.5px;
+    background: #fff;
+    border-right: 1px solid #ececf1;
+    border-bottom: 1px solid #ececf1;
+    transform: rotate(45deg);
+  }
+
+  .bubble-text {
+    font-size: 13px;
+    line-height: 1.55;
+    color: #2b303b;
+    word-break: break-word;
+    white-space: normal;
+  }
+
+  .bubble-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 5px;
+  }
+
+  .bubble-foot button {
+    border: 0;
+    background: none;
+    padding: 0;
+    font-size: 11.5px;
+    color: #8b8f99;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .bubble-foot button:hover { color: #2f6fed; }
+  .bubble-foot .close { font-size: 14px; line-height: 1; }
+
+  /* ---------- 小精灵 ---------- */
+  .pet {
+    position: relative;
+    width: 118px;
+    height: 118px;
+    cursor: grab;
+    animation: float 3.8s ease-in-out infinite;
+    -webkit-app-region: no-drag;
+  }
+
+  .pet:active { cursor: grabbing; }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+
+  .shadow {
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 68px;
+    height: 10px;
+    margin-left: -34px;
+    border-radius: 50%;
+    background: rgba(24, 30, 46, 0.12);
+    filter: blur(2px);
+    animation: shadowPulse 3.8s ease-in-out infinite;
+  }
+
+  @keyframes shadowPulse {
+    0%, 100% { transform: scale(1); opacity: 0.75; }
+    50% { transform: scale(0.9); opacity: 0.5; }
+  }
+
+  .face {
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    width: 104px;
+    height: 104px;
+    margin-left: -52px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #fffdf8 0%, #fff4e2 100%);
+    border: 1px solid #f3e7d4;
+    box-shadow: inset 0 -6px 14px rgba(240, 205, 155, 0.26);
+  }
+
+  .eye {
+    position: absolute;
+    top: 40px;
+    width: 9px;
+    height: 12px;
+    border-radius: 50%;
+    background: #3a3f4b;
+    animation: blink 5.2s infinite;
+  }
+
+  .eye.left { left: 30px; }
+  .eye.right { right: 30px; }
+
+  @keyframes blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    95% { transform: scaleY(0.12); }
+  }
+
+  .blush {
+    position: absolute;
+    top: 58px;
+    width: 14px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffd3cd;
+    opacity: 0.85;
+  }
+
+  .blush.left { left: 18px; }
+  .blush.right { right: 18px; }
+
+  .mouth {
+    position: absolute;
+    left: 50%;
+    top: 58px;
+    width: 22px;
+    height: 6px;
+    margin-left: -11px;
+    border-radius: 0 0 12px 12px;
+    background: #3a3f4b;
+    transition: height 0.16s ease, width 0.16s ease;
+  }
+
+  .pet.talking .mouth {
+    height: 14px;
+    width: 24px;
+    margin-left: -12px;
+    animation: talk 0.36s ease-in-out infinite alternate;
+  }
+
+  @keyframes talk {
+    from { height: 5px; }
+    to { height: 15px; }
+  }
+
+  .pet.talking .eye { animation: none; transform: scaleY(0.9); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="bubble" id="bubble">
+      <div class="bubble-text" id="bubble-text"></div>
+      <div class="bubble-foot">
+        <button type="button" id="btn-open">进入时简</button>
+        <button type="button" class="close" id="btn-close" title="隐藏小精灵">×</button>
+      </div>
+    </div>
+
+    <div class="pet" id="pet" title="点击打开时简 · 拖动可移动">
+      <div class="shadow"></div>
+      <div class="face">
+        <div class="eye left"></div>
+        <div class="eye right"></div>
+        <div class="blush left"></div>
+        <div class="blush right"></div>
+        <div class="mouth"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var api = window.shijianPet;
+  if (!api) return;
+
+  var pet = document.getElementById('pet');
+  var bubble = document.getElementById('bubble');
+  var bubbleText = document.getElementById('bubble-text');
+
+  var muted = false;
+  var queue = [];
+  var showing = false;
+  var hideTimer = null;
+
+  document.getElementById('btn-open').addEventListener('click', function () {
+    api.openMain();
+  });
+
+  document.getElementById('btn-close').addEventListener('click', function () {
+    api.hidePet();
+  });
+
+  /* ---------- 语音 ---------- */
+  var voices = [];
+  function loadVoices() {
+    try {
+      voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    } catch (err) {
+      voices = [];
+    }
+  }
+  loadVoices();
+  if (window.speechSynthesis) {
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function pickVoice() {
+    if (!voices.length) return null;
+    var zh = voices.filter(function (v) {
+      return (v.lang || '').toLowerCase().indexOf('zh') === 0;
+    });
+    return zh[0] || null;
+  }
+
+  function speak(text) {
+    if (muted || !window.speechSynthesis) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      u.rate = 1.02;
+      u.pitch = 1.12;
+      var v = pickVoice();
+      if (v) u.voice = v;
+      window.speechSynthesis.speak(u);
+    } catch (err) {
+      /* 无可用语音时仅显示气泡 */
+    }
+  }
+
+  /* ---------- 气泡队列 ---------- */
+  function enqueue(text) {
+    var t = String(text || '').trim();
+    if (!t) return;
+    queue.push(t);
+    if (!showing) next();
+  }
+
+  function next() {
+    if (!queue.length) {
+      showing = false;
+      return;
+    }
+    showing = true;
+    var text = queue.shift();
+    bubbleText.textContent = text;
+    bubble.classList.add('show');
+    pet.classList.add('talking');
+    speak(text);
+
+    clearTimeout(hideTimer);
+    // 气泡停留时间随文字长度增加，最长 12 秒
+    var stay = Math.min(12000, 4200 + text.length * 240);
+    hideTimer = setTimeout(finish, stay);
+  }
+
+  function finish() {
+    bubble.classList.remove('show');
+    pet.classList.remove('talking');
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (err) { /* 忽略 */ }
+    }
+    setTimeout(function () {
+      if (queue.length) next();
+      else showing = false;
+    }, 260);
+  }
+
+  api.onSay(enqueue);
+
+  api.getSettings().then(function (s) {
+    muted = !!s.muted;
+  });
+
+  api.onMuted(function (v) {
+    muted = !!v;
+    if (muted && window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (err) { /* 忽略 */ }
+    }
+  });
+
+  /* ---------- 拖动与点击 ---------- */
+  var drag = null;
+
+  pet.addEventListener('mousedown', function (e) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    drag = { x: e.screenX, y: e.screenY, moved: false };
+    api.dragStart(e.screenX, e.screenY);
+  });
+
+  window.addEventListener('mousemove', function (e) {
+    if (!drag) return;
+    var dx = e.screenX - drag.x;
+    var dy = e.screenY - drag.y;
+    if (!drag.moved && Math.sqrt(dx * dx + dy * dy) > 4) drag.moved = true;
+    if (drag.moved) api.dragMove(e.screenX, e.screenY);
+  });
+
+  window.addEventListener('mouseup', function () {
+    if (!drag) return;
+    var moved = drag.moved;
+    drag = null;
+    api.dragEnd();
+    if (!moved) api.openMain();
+  });
+
+  // 双击气泡也能进入主界面
+  bubble.addEventListener('dblclick', function () {
+    api.openMain();
+  });
+})();
+</script>
+</body>
+</html>

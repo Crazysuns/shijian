@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: https:; font-src 'self' file: data:; connect-src 'self' file: https:; worker-src 'self' file:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none';">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="时简">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="时间为简，重要为先：待办、定时提醒、倒计时与专注计时">
+<title>时简 · 时间为简，重要为先</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" id="app-favicon" type="image/png" sizes="192x192" href="icons/app-warm-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css?v=20261119f">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="dot"></span><span>时简</span></div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-item active" data-view="tasks">待办事项</button>
+      <button class="nav-item" data-view="today">今日概览</button>
+      <button class="nav-item" data-view="calendar">日历视图</button>
+      <button class="nav-item" data-view="countdown">此间限定</button>
+      <button class="nav-item" data-view="focus">心流状态</button>
+      <button class="nav-item" data-view="settings" type="button">设置</button>
+      <button class="nav-item nav-plain" id="btn-import" type="button">导入</button>
+      <button class="nav-item nav-plain" id="btn-export" type="button">导出</button>
+      <input type="file" id="file-import" accept=".json,application/json" hidden>
+    </nav>
+
+    <div class="side-foot">
+      <button id="btn-notify" class="ghost-btn small">开启提醒</button>
+      <div class="account-slot">
+        <div class="avatar">时</div>
+        <div class="account-meta">
+          <div class="account-name">未登录</div>
+          <div class="account-desc">头像与账号区域</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="page-head">
+      <h1 id="view-title">待办</h1>
+      <p class="sub" id="view-sub">把时间留给重要的事</p>
+    </header>
+
+    <!-- 搜索浮动框 -->
+    <div class="search-float hidden" id="search-float">
+      <div class="search-box">
+        <input class="search-input" id="search-input" type="text" placeholder="搜索事项、标签、日期（Esc 关闭）" autocomplete="off">
+        <div class="search-results" id="search-results"></div>
+      </div>
+    </div>
+
+    <!-- 待办 -->
+    <section class="view" id="view-tasks">
+      <div class="composer">
+        <div class="composer-row row-main">
+          <input id="task-input" class="text-input" type="text" maxlength="120" placeholder="添加一件事，回车确认">
+          <button id="btn-add-task" class="primary-btn">添加</button>
+          <button class="head-search-btn" id="head-search-btn" type="button" title="搜索 (Ctrl+K)">🔍</button>
+        </div>
+        <div class="composer-row row-fields">
+          <div class="field">
+            <span class="field-label">重要程度：</span>
+            <select id="task-priority" class="select">
+              <option value="high">紧急</option>
+              <option value="mid" selected>重要</option>
+              <option value="low">一般</option>
+            </select>
+          </div>
+          <div class="field">
+            <span class="field-label">标签：</span>
+            <div class="tag-dd" id="tag-dd">
+              <button class="select tag-dd-btn" id="tag-dd-btn" type="button">
+                <span id="tag-dd-label">学习</span><span class="tag-dd-caret">▾</span>
+              </button>
+              <div class="tag-dd-panel hidden" id="tag-dd-panel"></div>
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label">频率：</span>
+            <select id="task-repeat" class="select repeat-select">
+              <option value="none">不重复</option>
+              <option value="daily">每天</option>
+              <option value="weekly">每周</option>
+              <option value="monthly">每月</option>
+              <option value="yearly">每年</option>
+            </select>
+          </div>
+          <div class="field">
+            <span class="field-label">截止时间：</span>
+            <input id="task-due" class="select due-input" type="text" readonly autocomplete="off" placeholder="选择时间">
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="filters" id="task-filters">
+          <button class="filter active" data-filter="today">今天</button>
+          <button class="filter" data-filter="all">全部</button>
+          <button class="filter" data-filter="active">待完成</button>
+          <button class="filter" data-filter="done">已完成</button>
+        </div>
+        <div class="toolbar-right">
+          <div class="stat" id="task-stat"></div>
+          <button class="batch-enter-btn" id="batch-enter-btn" type="button">☑ 批量 / 拖拽排序</button>
+        </div>
+      </div>
+
+      <div class="task-list" id="task-list"></div>
+
+      <!-- 批量操作栏 -->
+      <div class="batch-bar hidden" id="batch-bar">
+        <span class="batch-count">已选 <span id="batch-count-num">0</span> 项</span>
+        <button class="ghost-btn small" id="batch-select-all" type="button">全选</button>
+        <button class="ghost-btn small primary" id="batch-do-done" type="button">批量完成</button>
+        <button class="ghost-btn small danger" id="batch-do-del" type="button">批量删除</button>
+        <button class="ghost-btn small" id="batch-cancel" type="button">取消</button>
+      </div>
+    </section>
+
+    <!-- 今日概览 -->
+    <section class="view hidden" id="view-today">
+      <div class="today-summary" id="today-summary"></div>
+      <div class="stat-cards" id="stat-cards"></div>
+      <div class="today-section">
+        <div class="section-head"><span>今日到期</span><span class="section-count" id="today-due-count"></span></div>
+        <div class="task-list" id="today-due-list"></div>
+      </div>
+      <div class="today-section">
+        <div class="section-head"><span>本周到期</span><span class="section-count" id="week-due-count"></span></div>
+        <div class="task-list" id="week-due-list"></div>
+      </div>
+    </section>
+
+    <!-- 倒计时 -->
+    <section class="view hidden" id="view-countdown">
+      <div class="composer">
+        <input id="cd-title" class="text-input" type="text" maxlength="40" placeholder="名称，如：项目上线 / 结婚纪念日">
+        <select id="cd-type" class="select cd-type-select" aria-label="类型">
+          <option value="" selected hidden>选择类型</option>
+          <option value="birthday">生日</option>
+          <option value="anniversary">纪念日</option>
+          <option value="exam">考试</option>
+          <option value="travel">旅行</option>
+          <option value="festival">节日</option>
+          <option value="project">项目</option>
+          <option value="other">其他</option>
+        </select>
+        <button id="btn-add-cd" class="primary-btn">添加</button>
+        <div class="field cd-date-field">
+          <span class="field-label">限定日：</span>
+          <input id="cd-date" class="select due-input" type="text" readonly autocomplete="off" placeholder="选择日期时间">
+        </div>
+      </div>
+      <div class="cd-grid" id="cd-list"></div>
+    </section>
+
+    <!-- 专注 -->
+    <section class="view hidden" id="view-focus">
+      <div class="pomo-wrap">
+        <div class="filters" id="pomo-tabs">
+          <button class="filter" data-mode="flow">心流 45</button>
+          <button class="filter active" data-mode="focus">专注 25</button>
+          <button class="filter" data-mode="short">短休 5</button>
+          <button class="filter" data-mode="long">长休 15</button>
+        </div>
+
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+            <circle class="ring-bg" cx="120" cy="120" r="110"></circle>
+            <circle class="ring-fg" id="ring-fg" cx="120" cy="120" r="110"></circle>
+          </svg>
+          <div class="ring-center">
+            <div class="pomo-time" id="pomo-time">25:00</div>
+            <div class="pomo-label" id="pomo-label">准备开始</div>
+          </div>
+        </div>
+
+        <div class="pomo-actions">
+          <button id="btn-pomo-start" class="primary-btn wide">开始</button>
+          <button id="btn-pomo-reset" class="ghost-btn wide">重置</button>
+        </div>
+
+        <div class="pomo-stat" id="pomo-stat"></div>
+
+        <div class="focus-heatmap">
+          <div class="heatmap-head">
+            <span>专注/心流热力图 · 近 28 天</span>
+            <span class="heatmap-legend">
+              <span class="legend-item"><i style="background:#eef0f2"></i>无</span>
+              <span class="legend-item"><i style="background:#d4e4d8"></i>少</span>
+              <span class="legend-item"><i style="background:#8ac49a"></i>中</span>
+              <span class="legend-item"><i style="background:#2f7a52"></i>多</span>
+            </span>
+          </div>
+          <div class="heatmap-grid" id="heatmap-grid"></div>
+        </div>
+
+        <div class="pomo-log">
+          <div class="pomo-log-head">专注记录</div>
+          <div class="pomo-log-list" id="pomo-log-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 日历 -->
+    <section class="view hidden" id="view-calendar">
+      <div class="cal-head">
+        <button type="button" class="dp-nav" id="cal-prev" aria-label="上一月">‹</button>
+        <div class="cal-title" id="cal-title"></div>
+        <button type="button" class="dp-nav" id="cal-next" aria-label="下一月">›</button>
+        <button type="button" class="link-btn" id="cal-today">回到今天</button>
+      </div>
+      <div class="cal-week">
+        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div class="cal-tasks" id="cal-tasks"></div>
+    </section>
+
+    <!-- 日历快速添加弹窗 -->
+    <div class="modal hidden" id="cal-quick-modal">
+      <div class="modal-box">
+        <div class="modal-head">快速添加 · <span id="cal-quick-date"></span></div>
+        <input id="cal-quick-title" class="text-input" type="text" maxlength="120" placeholder="添加一件事，回车确认">
+        <div class="modal-foot">
+          <button class="ghost-btn" id="cal-quick-cancel" type="button">取消</button>
+          <button class="primary-btn" id="cal-quick-ok" type="button">添加</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设置 -->
+    <section class="view hidden" id="view-settings">
+      <div class="setting-group">
+        <div class="setting-group-title">账户与安全</div>
+        <button class="setting-row" type="button" data-soon="phone">
+          <span class="setting-name">手机号绑定</span>
+          <span class="setting-value">未绑定</span>
+          <span class="setting-arrow">›</span>
+        </button>
+        <button class="setting-row" type="button" data-soon="password">
+          <span class="setting-name">密码修改</span>
+          <span class="setting-value">未设置</span>
+          <span class="setting-arrow">›</span>
+        </button>
+        <button class="setting-row" type="button" id="btn-open-crypto">
+          <span class="setting-name">本地数据加密</span>
+          <span class="setting-value" id="crypto-status">未启用</span>
+          <span class="setting-arrow">›</span>
+        </button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-group-title">应用图标</div>
+        <div class="setting-row">
+          <div class="icon-auto-copy">
+            <span class="setting-name">昼夜自动切换</span>
+            <span class="setting-description">06:00–18:00 暖纸，其余时间深墨绿</span>
+          </div>
+          <button class="icon-switch" id="icon-auto-toggle" type="button" role="switch" aria-checked="true" aria-label="昼夜自动切换">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+        <div class="icon-options" role="group" aria-label="固定图标颜色">
+          <button class="icon-choice" type="button" data-icon-choice="warm" aria-pressed="false">
+            <img src="icons/app-warm-192.png" alt="暖纸图标"><span>暖纸</span>
+          </button>
+          <button class="icon-choice" type="button" data-icon-choice="green" aria-pressed="false">
+            <img src="icons/app-green-192.png" alt="深墨绿图标"><span>深墨绿</span>
+          </button>
+          <button class="icon-choice" type="button" data-icon-choice="black" aria-pressed="false">
+            <img src="icons/app-black-192.png" alt="纯黑图标"><span>纯黑</span>
+          </button>
+          <button class="icon-choice" type="button" data-icon-choice="clay" aria-pressed="false">
+            <img src="icons/app-clay-192.png" alt="陶土橘色图标"><span>陶土</span>
+          </button>
+        </div>
+        <div class="icon-current" id="icon-current">自动切换中</div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-group-title">关于</div>
+        <div class="setting-row">
+          <span class="setting-name">时简</span>
+          <span class="setting-value" id="about-version">v1.2.1</span>
+        </div>
+        <div class="setting-row">
+          <span class="setting-name">简介</span>
+          <span class="setting-value">时间为简，重要为先</span>
+        </div>
+        <button class="setting-row" type="button" id="btn-check-update">
+          <span class="setting-name">检查更新</span>
+          <span class="setting-value" id="update-status-text">—</span>
+          <span class="setting-arrow">›</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal hidden" id="tag-new-modal">
+    <div class="modal-box">
+      <div class="modal-head">新建标签</div>
+      <input id="tag-new-name" class="text-input" type="text" maxlength="12" placeholder="输入标签名">
+      <div class="modal-foot">
+        <button type="button" class="dp-btn" data-act="back">返回</button>
+        <button type="button" class="dp-btn primary" data-act="save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="tag-del-modal">
+    <div class="modal-box">
+      <div class="modal-head">删除标签</div>
+      <p class="modal-text" id="tag-del-text"></p>
+      <div class="modal-foot">
+        <button type="button" class="dp-btn" data-act="cancel">取消</button>
+        <button type="button" class="dp-btn danger" data-act="confirm">删除</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js?v=20261119j"></script>
+</body>
+</html>
