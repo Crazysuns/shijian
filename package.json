@@ -25,6 +25,8 @@
       "pet.html",
       "styles.css",
       "app.js",
+      "lunar.min.js",
+      "vendor/**/*",
       "sw.js",
       "manifest.webmanifest",
       "icons/**/*",

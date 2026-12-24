@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, session, shell, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -215,7 +215,8 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    // 只允许用系统浏览器打开 http(s) 链接，避免 file:// 等协议被外部拉起
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
 
@@ -228,9 +229,9 @@ function createWindow() {
     callback({ cancel: false });
   });
 
-  // 安全加固：拒绝所有权限请求（摄像头/麦克风/定位等，本应用不用）
+  // 权限：只允许系统通知，其余（摄像头/麦克风/定位等）一律拒绝
   mainWindow.webContents.session.setPermissionRequestHandler(
-    (_webContents, _permission, callback) => callback(false)
+    (_webContents, permission, callback) => callback(permission === 'notifications')
   );
 }
 
@@ -414,11 +415,6 @@ app.on('second-instance', showWindow);
 
 app.whenReady().then(() => {
   app.setAppUserModelId('com.shijian.app');
-
-  // 允许应用内申请系统通知权限
-  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(permission === 'notifications');
-  });
 
   Menu.setApplicationMenu(null);
 

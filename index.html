@@ -2,8 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: https:; font-src 'self' file: data:; connect-src 'self' file: https:; worker-src 'self' file:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob: https:; font-src 'self' file: data:; connect-src 'self' file: https:; worker-src 'self' file:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none';">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,7 +17,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" id="app-favicon" type="image/png" sizes="192x192" href="icons/app-warm-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20261119f">
+<link rel="stylesheet" href="styles.css?v=20261222a">
+<!-- 顶栏关键布局内联：即使外部 CSS 命中旧缓存，也保证右上角日期切换不重叠 -->
+<style id="cal-head-critical">
+#view-calendar .cal-head{position:relative!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:wrap!important;gap:12px!important}
+#view-calendar .cal-title{flex:0 1 auto!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;text-align:left!important}
+#view-calendar .cal-toolbar{margin-left:auto!important;display:inline-flex!important;align-items:center!important;gap:6px!important;flex:0 0 auto!important;min-width:max-content!important;white-space:nowrap!important}
+#view-calendar .ct-nav{display:inline-flex!important;align-items:center!important;gap:0!important;flex:0 0 auto!important;min-width:max-content!important}
+#view-calendar .ct-btn{flex:0 0 auto!important;box-sizing:border-box!important}
+#view-calendar #cal-today{position:static!important;right:auto!important;top:auto!important;transform:none!important;margin:0!important;border-radius:0!important;padding:0 11px!important}
+</style>
 </head>
 <body>
 <div class="app">
@@ -22,8 +34,11 @@
     <div class="brand"><span class="dot"></span><span>时简</span></div>
 
     <nav class="nav" id="nav">
-      <button class="nav-item active" data-view="tasks">待办事项</button>
+      <button class="nav-item active" data-view="home">首页</button>
+      <button class="nav-item" data-view="tasks">待办事项</button>
+      <button class="nav-item" data-view="recall">难忘今消</button>
       <button class="nav-item" data-view="today">今日概览</button>
+      <button class="nav-item" data-view="quadrant">神奇象限</button>
       <button class="nav-item" data-view="calendar">日历视图</button>
       <button class="nav-item" data-view="countdown">此间限定</button>
       <button class="nav-item" data-view="focus">心流状态</button>
@@ -47,9 +62,26 @@
 
   <main class="main">
     <header class="page-head">
-      <h1 id="view-title">待办</h1>
-      <p class="sub" id="view-sub">把时间留给重要的事</p>
+      <h1 id="view-title">首页</h1>
+      <p class="sub" id="view-sub">时间为简，重要为先</p>
     </header>
+
+    <!-- 首页：手撕日历 + 照片墙 -->
+    <section class="view view-home" id="view-home">
+      <div class="home-stage">
+        <div class="home-toolbar">
+          <div class="home-toolbar-left">
+            <button type="button" class="ghost-btn small" id="btn-wall-shuffle">重新布置</button>
+            <button type="button" class="ghost-btn small primary" id="btn-wall-add">＋ 添加卡片</button>
+          </div>
+          <div class="tear-mode" id="tear-mode" role="group" aria-label="撕历模式">
+            <button type="button" class="tear-mode-btn active" data-mode="manual">手撕</button>
+            <button type="button" class="tear-mode-btn" data-mode="auto">自动</button>
+          </div>
+        </div>
+        <div class="home-wall" id="home-wall"></div>
+      </div>
+    </section>
 
     <!-- 搜索浮动框 -->
     <div class="search-float hidden" id="search-float">
@@ -93,11 +125,32 @@
               <option value="weekly">每周</option>
               <option value="monthly">每月</option>
               <option value="yearly">每年</option>
+              <option value="custom">指定日期</option>
             </select>
           </div>
           <div class="field">
             <span class="field-label">截止时间：</span>
             <input id="task-due" class="select due-input" type="text" readonly autocomplete="off" placeholder="选择时间">
+          </div>
+        </div>
+        <!-- 指定日期重复：可连续、可跳着选 -->
+        <div class="composer-row row-repeat hidden" id="repeat-dates-row">
+          <div class="repeat-dates">
+            <div class="rd-head">
+              <span class="field-label">重复日期：</span>
+              <span class="rd-count" id="rd-count">已选 0 天</span>
+              <div class="rd-nav-group">
+                <button class="rd-nav" id="rd-prev" type="button" aria-label="上个月">‹</button>
+                <span class="rd-month" id="rd-month"></span>
+                <button class="rd-nav" id="rd-next" type="button" aria-label="下个月">›</button>
+              </div>
+              <button class="rd-clear" id="rd-clear" type="button">清空</button>
+            </div>
+            <div class="rd-week">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div class="rd-grid" id="rd-grid"></div>
+            <div class="rd-tip">点日期即可选中，可连续选，也可跳着选；完成后按顺序生成下一次任务</div>
           </div>
         </div>
       </div>
@@ -124,6 +177,129 @@
         <button class="ghost-btn small primary" id="batch-do-done" type="button">批量完成</button>
         <button class="ghost-btn small danger" id="batch-do-del" type="button">批量删除</button>
         <button class="ghost-btn small" id="batch-cancel" type="button">取消</button>
+      </div>
+    </section>
+
+    <!-- 神奇象限：四象限坐标轴 + 光晕球体 -->
+    <section class="view hidden" id="view-quadrant">
+      <div class="quad-toolbar">
+        <input id="quad-input" class="text-input" type="text" maxlength="120" placeholder="写一件事，回车让它浮到坐标轴上">
+        <select id="quad-zone" class="select quad-zone-select" aria-label="象限">
+          <option value="1">重要且紧急</option>
+          <option value="2" selected>重要不紧急</option>
+          <option value="3">紧急不重要</option>
+          <option value="4">不紧急不重要</option>
+        </select>
+        <button id="quad-add" class="primary-btn" type="button">添加</button>
+      </div>
+
+      <div class="quad-plane" id="quad-plane">
+        <div class="quad-line line-x"></div>
+        <div class="quad-line line-y"></div>
+        <span class="quad-axis-name axis-x">紧急程度 →</span>
+        <span class="quad-axis-name axis-y">↑ 重要程度</span>
+        <div class="quad-orbs" id="quad-orbs"></div>
+      </div>
+
+      <p class="quad-hint">点击球体标记完成 · 拖动球体可换象限 · 悬停查看截止时间</p>
+    </section>
+
+    <!-- 难忘今消：艾宾浩斯学习计划 -->
+    <section class="view hidden" id="view-recall">
+      <div class="recall-bar">
+        <div class="recall-tabs" id="recall-tabs" role="tablist" aria-label="难忘今消模式">
+          <button class="recall-tab active" data-pane="curve" type="button">曲线</button>
+          <button class="recall-tab" data-pane="register" type="button">登记</button>
+          <button class="recall-tab" data-pane="review" type="button">复习</button>
+        </div>
+      </div>
+
+      <!-- 曲线 -->
+      <div class="recall-pane" id="recall-pane-curve">
+        <div class="eb-card">
+          <div class="eb-head">
+            <h3>艾宾浩斯记忆曲线</h3>
+            <p>新知识会在第 1、2、4、7、15、30 天安排复习，记牢后自动移出复习队列</p>
+          </div>
+          <div class="eb-chart" id="eb-chart"></div>
+        </div>
+        <div class="recall-stats" id="recall-stats"></div>
+      </div>
+
+      <!-- 登记 -->
+      <div class="recall-pane hidden" id="recall-pane-register">
+        <div class="recall-form">
+          <div class="recall-folder-bar">
+            <span class="field-label">文件夹</span>
+            <select id="recall-folder-select" class="select recall-folder-select" aria-label="选择文件夹"></select>
+            <button class="ghost-btn small" id="recall-folder-new" type="button">新建</button>
+            <button class="ghost-btn small" id="recall-folder-rename" type="button">重命名</button>
+            <button class="ghost-btn small" id="recall-folder-del" type="button">删除</button>
+          </div>
+
+          <div class="recall-drop recall-drop-main" id="recall-drop">
+            <div class="recall-drop-inner">
+              <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"
+                  fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <p class="recall-drop-title">把问答文件拖到这里</p>
+              <p>也可以点击本区域选择文件</p>
+              <p class="recall-drop-tip">支持 .txt / .md / .csv / .xlsx；文本每行「问题 | 答案」，表格两列（问题、答案）</p>
+              <input type="file" id="recall-file" accept=".txt,.md,.csv,.xlsx,.xls,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple hidden>
+            </div>
+          </div>
+
+          <div class="recall-import-mode">
+            <span class="field-label">导入到：</span>
+            <label><input type="radio" name="recall-import-target" value="file" checked> 每个文件单独建文件夹</label>
+            <label><input type="radio" name="recall-import-target" value="current"> 当前文件夹</label>
+          </div>
+
+          <div class="recall-import-mode">
+            <span class="field-label">导入方式：</span>
+            <label><input type="radio" name="recall-import-mode" value="replace" checked> 覆盖目标文件夹</label>
+            <label><input type="radio" name="recall-import-mode" value="append"> 追加不重复</label>
+          </div>
+
+          <details class="recall-manual">
+            <summary>手动添加一条问答</summary>
+            <div class="recall-manual-body">
+              <label class="recall-field">
+                <span class="field-label">问题</span>
+                <input id="recall-q" class="text-input" type="text" maxlength="200" placeholder="例如：什么是刻意练习？">
+              </label>
+              <label class="recall-field">
+                <span class="field-label">答案</span>
+                <textarea id="recall-a" class="recall-textarea" rows="4" maxlength="2000" placeholder="写下答案，复习时可展开查看"></textarea>
+              </label>
+              <div class="recall-form-actions">
+                <button class="primary-btn" id="recall-save" type="button">保存并安排复习</button>
+                <span class="recall-hint">保存到上方选中的文件夹，并生成第 1 天的复习待办</span>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- 复习 -->
+      <div class="recall-pane hidden" id="recall-pane-review">
+        <div class="review-folders hidden" id="review-folders"></div>
+        <div class="review-bar">
+          <div class="review-stats" id="review-stats"></div>
+          <div class="review-tools">
+            <button class="ghost-btn small" id="recall-revive" type="button" title="让所有勾选隐藏的问答对重新显示">一键复活</button>
+            <button class="ghost-btn small" id="recall-shuffle" type="button">一键乱序</button>
+            <select id="recall-page-size" class="select recall-page-size" aria-label="每页条数">
+              <option value="10">每页 10 条</option>
+              <option value="20">每页 20 条</option>
+              <option value="50">每页 50 条</option>
+              <option value="100">每页 100 条</option>
+            </select>
+          </div>
+        </div>
+        <div class="review-list" id="review-list"></div>
+        <div class="review-pager" id="review-pager"></div>
       </div>
     </section>
 
@@ -179,9 +355,14 @@
             <circle class="ring-bg" cx="120" cy="120" r="110"></circle>
             <circle class="ring-fg" id="ring-fg" cx="120" cy="120" r="110"></circle>
           </svg>
-          <div class="ring-center">
-            <div class="pomo-time" id="pomo-time">25:00</div>
+          <div class="ring-center" id="ring-center">
+            <div class="pomo-time-row">
+              <button type="button" class="pomo-step pomo-minus" id="pomo-minus" aria-label="减少一分钟" title="减少 1 分钟">−</button>
+              <div class="pomo-time" id="pomo-time">25:00</div>
+              <button type="button" class="pomo-step pomo-plus" id="pomo-plus" aria-label="增加一分钟" title="增加 1 分钟">＋</button>
+            </div>
             <div class="pomo-label" id="pomo-label">准备开始</div>
+            <div class="pomo-range" id="pomo-range">--:-- - --:--</div>
           </div>
         </div>
 
@@ -215,16 +396,48 @@
     <!-- 日历 -->
     <section class="view hidden" id="view-calendar">
       <div class="cal-head">
-        <button type="button" class="dp-nav" id="cal-prev" aria-label="上一月">‹</button>
         <div class="cal-title" id="cal-title"></div>
-        <button type="button" class="dp-nav" id="cal-next" aria-label="下一月">›</button>
-        <button type="button" class="link-btn" id="cal-today">回到今天</button>
+        <div class="cal-toolbar" id="cal-toolbar">
+          <button type="button" class="ct-btn ct-add" id="cal-add" title="快速添加" aria-label="快速添加">＋</button>
+          <div class="ct-wrap">
+            <button type="button" class="ct-btn ct-mode-btn" id="cal-mode-toggle" aria-label="切换视图">
+              <span id="cal-mode-label">月</span><span class="ct-caret">▾</span>
+            </button>
+            <div class="ct-menu hidden" id="cal-mode-menu">
+              <button type="button" data-cal-mode="year">年视图</button>
+              <button type="button" data-cal-mode="month">月视图</button>
+              <button type="button" data-cal-mode="week">周视图</button>
+              <button type="button" data-cal-mode="day">日视图</button>
+              <button type="button" data-cal-mode="agenda">日程视图</button>
+              <button type="button" data-cal-mode="multi-day">多日视图</button>
+              <button type="button" data-cal-mode="multi-week">多周视图</button>
+            </div>
+          </div>
+          <span class="ct-sep"></span>
+          <span class="ct-nav">
+            <button type="button" class="ct-btn" id="cal-prev" aria-label="上一个">‹</button>
+            <button type="button" class="ct-btn ct-today" id="cal-today">今天</button>
+            <button type="button" class="ct-btn" id="cal-next" aria-label="下一个">›</button>
+          </span>
+          <button type="button" class="ct-btn ct-more" id="cal-more" aria-label="更多" title="更多">···</button>
+        </div>
       </div>
-      <div class="cal-week">
-        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+      <div class="cal-body" id="cal-body"></div>
+      <div class="cal-zoom hidden" id="cal-zoom">
+        <button type="button" id="cal-zoom-in" aria-label="放大时间轴">+</button>
+        <button type="button" id="cal-zoom-out" aria-label="缩小时间轴">−</button>
       </div>
-      <div class="cal-grid" id="cal-grid"></div>
       <div class="cal-tasks" id="cal-tasks"></div>
+      <div class="cal-viewbar" id="cal-modes">
+        <button type="button" class="cal-mode" data-mode="year">年视图</button>
+        <button type="button" class="cal-mode on" data-mode="month">月视图</button>
+        <button type="button" class="cal-mode" data-mode="week">周视图</button>
+        <button type="button" class="cal-mode" data-mode="day">日视图</button>
+        <button type="button" class="cal-mode" data-mode="agenda">日程视图</button>
+        <button type="button" class="cal-mode" data-mode="multi-day">多日视图</button>
+        <button type="button" class="cal-mode" data-mode="multi-week">多周视图</button>
+        <button type="button" class="cal-vb-add" id="cal-vb-add">＋ 新建</button>
+      </div>
     </section>
 
     <!-- 日历快速添加弹窗 -->
@@ -232,6 +445,20 @@
       <div class="modal-box">
         <div class="modal-head">快速添加 · <span id="cal-quick-date"></span></div>
         <input id="cal-quick-title" class="text-input" type="text" maxlength="120" placeholder="添加一件事，回车确认">
+        <div class="cal-quick-time-row">
+          <span class="cal-quick-label">时间</span>
+          <input id="cal-quick-time" class="text-input" type="time" value="09:00">
+        </div>
+        <div class="cal-quick-time-row">
+          <span class="cal-quick-label">时长</span>
+          <select id="cal-quick-duration" class="text-input">
+            <option value="30">30 分钟</option>
+            <option value="60" selected>1 小时</option>
+            <option value="90">1.5 小时</option>
+            <option value="120">2 小时</option>
+            <option value="180">3 小时</option>
+          </select>
+        </div>
         <div class="modal-foot">
           <button class="ghost-btn" id="cal-quick-cancel" type="button">取消</button>
           <button class="primary-btn" id="cal-quick-ok" type="button">添加</button>
@@ -307,6 +534,22 @@
     </section>
   </main>
 
+  <div class="modal hidden" id="wall-card-modal">
+    <div class="modal-box">
+      <div class="modal-head">添加卡片</div>
+      <div class="wall-card-choices">
+        <button class="primary-btn" id="btn-wall-photo" type="button">上传照片</button>
+        <button class="ghost-btn" id="btn-wall-note" type="button">文字便签</button>
+      </div>
+      <input id="wall-note-text" class="text-input hidden" type="text" maxlength="60" placeholder="写点什么，如：保持专注 / 出行清单">
+      <div class="modal-foot">
+        <button type="button" class="dp-btn" id="wall-card-cancel">取消</button>
+        <button type="button" class="dp-btn primary" id="wall-card-ok">添加</button>
+      </div>
+    </div>
+    <input type="file" id="wall-photo-input" accept="image/*" hidden>
+  </div>
+
   <div class="modal hidden" id="tag-new-modal">
     <div class="modal-box">
       <div class="modal-head">新建标签</div>
@@ -331,6 +574,8 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=20261119j"></script>
+<script src="lunar.min.js?v=20261123b"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="app.js?v=20261222a"></script>
 </body>
 </html>

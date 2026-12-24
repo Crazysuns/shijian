@@ -1,10 +1,12 @@
-const CACHE = 'shijian-v14';
+const CACHE = 'shijian-v45';
 
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './lunar.min.js',
+  './vendor/xlsx.full.min.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/app-warm-192.png',
@@ -35,12 +37,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 去掉 ?v= 版本参数后作为缓存键，避免版本号变化导致离线缓存失效
+// 保留 ?v= 版本参数作为缓存键：不同版本的 CSS/JS 必须分开缓存，
+// 否则网络失败回退时会把旧版样式端上来（曾导致已修复的顶栏重叠复现）
 function cacheKey(url) {
   try {
-    const u = new URL(url);
-    u.searchParams.delete('v');
-    return u.toString();
+    return new URL(url).toString();
   } catch (err) {
     return url;
   }
@@ -56,8 +57,11 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request, { cache: 'no-store' })
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(key, copy)).catch(() => {});
+        // 只缓存成功响应，避免把 404/错误页写进离线缓存
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(key, copy)).catch(() => {});
+        }
         return response;
       })
       .catch(() => {
