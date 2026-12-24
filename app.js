@@ -3865,7 +3865,7 @@ function setupAutoUpdate() {
   const btn = $('#btn-check-update');
   const statusEl = $('#update-status-text');
   const versionEl = $('#about-version');
-  if (versionEl) versionEl.textContent = 'v1.2.1';
+  if (versionEl) versionEl.textContent = 'v1.2.2';
   if (!btn || !window.shijianUpdater) {
     if (statusEl) statusEl.textContent = '仅桌面端支持';
     return;

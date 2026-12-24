@@ -1,6 +1,6 @@
 {
   "name": "shijian",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "时简 · 待办、提醒、倒计时与专注",
   "main": "electron/main.js",
